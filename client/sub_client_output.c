@@ -33,9 +33,11 @@ Contributors:
 #include <time.h>
 #ifndef WIN32
 #include <unistd.h>
+#include <sys/time.h>
 #else
 #include <process.h>
 #include <winsock2.h>
+#include <windows.h>
 #define snprintf sprintf_s
 #endif
 
@@ -830,5 +832,65 @@ void print_message(struct mosq_config *lcfg, const struct mosquitto_message *mes
 			fflush(stdout);
 		}
 	}
+}
+
+void my_message_callback(struct mosquitto *mosq, void *obj, const struct mosquitto_message *message, const mosquitto_property *properties)
+{
+    UNUSED(mosq);
+    UNUSED(obj);
+    UNUSED(properties);
+
+    if(message->payloadlen){
+        // 解析接收到的時間戳記
+        char *payload_str = (char *)malloc(message->payloadlen + 1);
+        if(payload_str){
+            memcpy(payload_str, message->payload, message->payloadlen);
+            payload_str[message->payloadlen] = '\0';
+            
+            // 獲取當前時間
+            struct timeval tv_now;
+            double latency_ms = 0.0;
+            
+#ifdef WIN32
+            // Windows 版本
+            SYSTEMTIME st;
+            FILETIME ft;
+            GetSystemTime(&st);
+            SystemTimeToFileTime(&st, &ft);
+            uint64_t now_us = ((uint64_t)ft.dwHighDateTime << 32 | ft.dwLowDateTime) / 10;
+            
+            // 解析發送時間戳記
+            uint64_t send_us;
+            if(sscanf(payload_str, "%llu", &send_us) == 1){
+                latency_ms = (now_us - send_us) / 1000.0;
+            }
+#else
+            // Linux/Unix 版本
+            gettimeofday(&tv_now, NULL);
+            
+            // 解析發送時間戳記 (格式: seconds.microseconds)
+            long send_sec, send_usec;
+            if(sscanf(payload_str, "%ld.%ld", &send_sec, &send_usec) == 2){
+                // 計算延遲 (毫秒)
+                double send_time = send_sec + send_usec / 1000000.0;
+                double now_time = tv_now.tv_sec + tv_now.tv_usec / 1000000.0;
+                latency_ms = (now_time - send_time) * 1000.0;
+            }
+#endif
+            
+            // 輸出延遲資訊
+            if(cfg.verbose){
+                printf("%s ", message->topic);
+            }
+            printf("Latency: %.3f ms\n", latency_ms);
+            fflush(stdout);
+            
+            free(payload_str);
+        }
+    }else{
+        if(cfg.verbose){
+            printf("%s (null)\n", message->topic);
+        }
+    }
 }
 
