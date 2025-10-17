@@ -115,12 +115,21 @@ void my_disconnect_callback(struct mosquitto *mosq, void *obj, int rc, const mos
 int my_publish(struct mosquitto *mosq, int *mid, const char *topic, int payloadlen, void *payload, int qos, bool retain)
 {
 	ready_for_repeat = false;
-	if(cfg.protocol_version == MQTT_PROTOCOL_V5 && cfg.have_topic_alias && first_publish == false){
-		return mosquitto_publish_v5(mosq, mid, NULL, payloadlen, payload, qos, retain, cfg.publish_props);
-	}else{
-		first_publish = false;
-		return mosquitto_publish_v5(mosq, mid, topic, payloadlen, payload, qos, retain, cfg.publish_props);
-	}
+    
+    struct timeval tv;
+    char timestamp_payload[64];
+    int new_payloadlen;
+    
+    gettimeofday(&tv, NULL);
+    new_payloadlen = snprintf(timestamp_payload, sizeof(timestamp_payload), 
+                              "%ld.%06ld", tv.tv_sec, tv.tv_usec);
+    
+    if(cfg.protocol_version == MQTT_PROTOCOL_V5 && cfg.have_topic_alias && first_publish == false){
+        return mosquitto_publish_v5(mosq, mid, NULL, new_payloadlen, timestamp_payload, qos, retain, cfg.publish_props);
+    }else{
+        first_publish = false;
+        return mosquitto_publish_v5(mosq, mid, topic, new_payloadlen, timestamp_payload, qos, retain, cfg.publish_props);
+    }
 }
 
 

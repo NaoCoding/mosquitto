@@ -23,6 +23,6 @@ Contributors:
 #include "client_shared.h"
 
 void output_init(void);
-void print_message(struct mosq_config *cfg, const struct mosquitto_message *message, const mosquitto_property *properties);
+void print_message(struct mosq_config *cfg, const struct mosquitto_message *message);
 
 #endif

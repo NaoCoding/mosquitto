@@ -788,35 +788,70 @@ void output_init(void)
 }
 
 
-void print_message(struct mosq_config *lcfg, const struct mosquitto_message *message, const mosquitto_property *properties)
+void print_message(struct mosq_config *cfg, const struct mosquitto_message *message)
 {
+    struct timeval recv_tv;
+    long long send_sec, send_usec;
+    long long recv_sec, recv_usec;
+    long long latency_usec;
+    
+    gettimeofday(&recv_tv, NULL);
+    recv_sec = recv_tv.tv_sec;
+    recv_usec = recv_tv.tv_usec;
+    
+    if(message->payload && message->payloadlen > 0){
+        char *payload_str = (char *)message->payload;
+        if(sscanf(payload_str, "%lld.%lld", &send_sec, &send_usec) == 2){
+            latency_usec = (recv_sec - send_sec) * 1000000LL + (recv_usec - send_usec);
+            
+            if(cfg->verbose){
+                printf("Send: %lld.%06lld\n", send_sec, send_usec);
+                printf("Recv: %lld.%06lld\n", recv_sec, recv_usec);
+                printf("Latency: %lld us (%.3f ms)\n", 
+                       latency_usec, latency_usec / 1000.0);
+            }else{
+                printf("%lld.%06lld -> %lld.%06lld | %lld us\n",
+                       send_sec, send_usec, recv_sec, recv_usec, latency_usec);
+            }
+            
+            FILE *latency_log = fopen("latency.log", "a");
+            if(latency_log){
+                fprintf(latency_log, "%lld.%06lld,%lld.%06lld,%lld\n",
+                        send_sec, send_usec, recv_sec, recv_usec, latency_usec);
+                fclose(latency_log);
+            }
+            
+            return;
+        }
+    }
+    
 #ifdef WIN32
 	unsigned int r = 0;
 #else
 	long r = 0;
 #endif
 
-	if(lcfg->random_filter < 10000){
+	if(cfg->random_filter < 10000){
 #ifdef WIN32
 		rand_s(&r);
 #else
 		r = random();
 #endif
-		if((long)(r%10000) >= lcfg->random_filter){
+		if((long)(r%10000) >= cfg->random_filter){
 			return;
 		}
 	}
-	if(lcfg->format){
-		formatted_print(lcfg, message, properties);
-	}else if(lcfg->verbose){
+	if(cfg->format){
+		formatted_print(cfg, message, NULL);
+	}else if(cfg->verbose){
 		if(message->payloadlen){
 			printf("%s ", message->topic);
 			write_payload(message->payload, message->payloadlen, false, 0, 0, 0, 0);
-			if(lcfg->eol){
+			if(cfg->eol){
 				printf("\n");
 			}
 		}else{
-			if(lcfg->eol){
+			if(cfg->eol){
 				printf("%s (null)\n", message->topic);
 			}
 		}
@@ -824,7 +859,7 @@ void print_message(struct mosq_config *lcfg, const struct mosquitto_message *mes
 	}else{
 		if(message->payloadlen){
 			write_payload(message->payload, message->payloadlen, false, 0, 0, 0, 0);
-			if(lcfg->eol){
+			if(cfg->eol){
 				printf("\n");
 			}
 			fflush(stdout);
