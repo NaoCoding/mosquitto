@@ -35,7 +35,11 @@ Contributors:
 
 
 int handle__publish(struct mosquitto *context)
-{
+{	
+	struct timeval tv;
+    gettimeofday(&tv, NULL);
+    double timestamp = tv.tv_sec + tv.tv_usec / 1000000.0;
+    fprintf(stderr, "%.6f\n", timestamp);
 	uint8_t dup;
 	int rc = 0;
 	int rc2;
